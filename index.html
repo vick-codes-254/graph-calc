@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Graphing Calculator</title>
+<style>
+body { background: #0a0a0a; color: #fff; font-family: Arial; text-align: center; padding: 20px; }
+h1 { color: #a29bfe; }
+input { width: 400px; padding: 10px; font-size: 16px; background: #1a1a1a; color: #fff; border: 2px solid #333; border-radius: 4px; }
+canvas { border: 1px solid #333; background: #000; margin-top: 20px; }
+.help { color: #888; font-size: 13px; margin: 10px 0; }
+button { background: #a29bfe; color: #000; border: none; padding: 8px 16px; cursor: pointer; border-radius: 4px; font-weight: bold; }
+button:hover { background: #8e84e6; }
+</style>
+</head>
+<body>
+<h1>Graphing Calculator</h1>
+<input id="expr" placeholder="e.g. sin(x), x*x, tan(x/2)" value="sin(x)">
+<div class="help">Try: x*x, sin(x), cos(x), tan(x), log(x), x*x*x, sqrt(abs(x))</div>
+<canvas id="c"></canvas>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const input = document.getElementById('expr');
+canvas.width = 600; canvas.height = 400;
+let scale = 40;
+let offsetX = canvas.width/2;
+let offsetY = canvas.height/2;
+
+function plot() {
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.strokeStyle = '#222';
+  ctx.lineWidth = 1;
+  for(let x=0;x<canvas.width;x+=scale) { ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,canvas.height); ctx.stroke(); }
+  for(let y=0;y<canvas.height;y+=scale) { ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(canvas.width,y); ctx.stroke(); }
+  ctx.strokeStyle = '#555';
+  ctx.beginPath(); ctx.moveTo(0,offsetY); ctx.lineTo(canvas.width,offsetY); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(offsetX,0); ctx.lineTo(offsetX,canvas.height); ctx.stroke();
+
+  const expr = input.value;
+  ctx.strokeStyle = '#a29bfe';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  let started = false;
+  for(let px=0;px<canvas.width;px++) {
+    let x = (px-offsetX)/scale;
+    try {
+      let y = eval(expr.replace(/\^/g,'**').replace(/sin/g,'Math.sin').replace(/cos/g,'Math.cos').replace(/tan/g,'Math.tan').replace(/log/g,'Math.log').replace(/sqrt/g,'Math.sqrt').replace(/abs/g,'Math.abs').replace(/x/g,'x'));
+      if(isFinite(y)&&!isNaN(y)) {
+        let py = offsetY - y*scale;
+        if(!started) { ctx.moveTo(px,py); started=true; }
+        else ctx.lineTo(px,py);
+      } else started = false;
+    } catch(e) { started = false; }
+  }
+  ctx.stroke();
+}
+
+canvas.addEventListener('wheel', e => {
+  scale += e.deltaY > 0 ? 5 : -5;
+  scale = Math.max(10, Math.min(200, scale));
+  plot();
+});
+
+input.addEventListener('input', plot);
+plot();
+</script>
+</body>
+</html>
