@@ -2,68 +2,112 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>Graphing Calculator</title>
+<title>Graphing Calculator v2</title>
 <style>
-body { background: #0a0a0a; color: #fff; font-family: Arial; text-align: center; padding: 20px; }
-h1 { color: #a29bfe; }
-input { width: 400px; padding: 10px; font-size: 16px; background: #1a1a1a; color: #fff; border: 2px solid #333; border-radius: 4px; }
-canvas { border: 1px solid #333; background: #000; margin-top: 20px; }
-.help { color: #888; font-size: 13px; margin: 10px 0; }
-button { background: #a29bfe; color: #000; border: none; padding: 8px 16px; cursor: pointer; border-radius: 4px; font-weight: bold; }
+body { background: #0a0a0a; color: #fff; font-family: Arial; text-align: center; padding: 15px; }
+h1 { color: #a29bfe; margin: 0 0 10px; }
+.controls { display: flex; justify-content: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; align-items: center; }
+.expr-input { width: 320px; padding: 10px; font-size: 15px; background: #1a1a1a; color: #fff; border: 2px solid #333; border-radius: 6px; font-family: monospace; }
+.presets { display: flex; gap: 5px; flex-wrap: wrap; justify-content: center; margin: 8px 0; }
+.preset { padding: 5px 10px; background: #16213e; border: 1px solid #0f3460; border-radius: 4px; cursor: pointer; font-size: 12px; color: #ddd; }
+.preset:hover { background: #1f3460; }
+canvas { border: 2px solid #333; background: #000; border-radius: 6px; cursor: crosshair; display: block; margin: 0 auto; }
+.info { color: #888; font-size: 12px; margin: 8px 0; }
+#coords { color: #ffe66d; font-size: 13px; margin: 6px 0; }
+button { background: #a29bfe; color: #000; border: none; padding: 8px 14px; cursor: pointer; border-radius: 4px; font-weight: bold; font-size: 13px; }
 button:hover { background: #8e84e6; }
+.error { color: #ff6b6b; font-size: 13px; margin: 5px 0; }
+.num-input { width: 70px; padding: 6px; background: #1a1a1a; color: #fff; border: 1px solid #333; border-radius: 4px; text-align: center; }
 </style>
 </head>
 <body>
-<h1>Graphing Calculator</h1>
-<input id="expr" placeholder="e.g. sin(x), x*x, tan(x/2)" value="sin(x)">
-<div class="help">Try: x*x, sin(x), cos(x), tan(x), log(x), x*x*x, sqrt(abs(x))</div>
+<h1>Graphing Calculator v2</h1>
+<div class="controls">
+  <input class="expr-input" id="expr" placeholder="e.g. sin(x)" value="sin(x)">
+  <button onclick="plot()">Plot</button>
+  <span>Zoom:</span>
+  <button onclick="zoomBy(1.3)">+</button>
+  <button onclick="zoomBy(0.7)">-</button>
+</div>
+<div class="presets">
+  <div class="preset" onclick="setExpr('x*x')">x²</div>
+  <div class="preset" onclick="setExpr('sin(x)')">sin(x)</div>
+  <div class="preset" onclick="setExpr('x*x*x - x')">x³ - x</div>
+  <div class="preset" onclick="setExpr('1/x')">1/x</div>
+  <div class="preset" onclick="setExpr('log(abs(x))')">log|x|</div>
+  <div class="preset" onclick="setExpr('sin(x)*cos(2*x)')">sin*cos</div>
+</div>
+<div class="error" id="error"></div>
+<div id="coords"></div>
 <canvas id="c"></canvas>
+<div class="info">Scroll to zoom | Drag to pan | Double-click to reset</div>
 <script>
-const canvas = document.getElementById('c');
-const ctx = canvas.getContext('2d');
-const input = document.getElementById('expr');
-canvas.width = 600; canvas.height = 400;
-let scale = 40;
-let offsetX = canvas.width/2;
-let offsetY = canvas.height/2;
+const canvas = document.getElementById('c'); const ctx = canvas.getContext('2d');
+const input = document.getElementById('expr'); const errorEl = document.getElementById('error'); const coordsEl = document.getElementById('coords');
+canvas.width = 700; canvas.height = 450;
+let scale = 45; let offsetX = canvas.width/2; let offsetY = canvas.height/2; let panning = false; let lastPan = {x:0,y:0};
+let currentExpr = 'sin(x)'; let plotColor = '#a29bfe';
+
+function setExpr(e) { input.value=e; currentExpr=e; plot(); }
+
+function safeEval(expr, x) {
+  try {
+    let fn = new Function('x','sin','cos','tan','log','sqrt','abs','PI','pow','exp',`with(Math){ return ${expr}; }`);
+    let y = fn(x, Math.sin, Math.cos, Math.tan, Math.log, Math.sqrt, Math.abs, Math.PI, Math.pow, Math.exp);
+    if(typeof y === 'number' && isFinite(y) && !isNaN(y)) return y;
+    return NaN;
+  } catch(e) { return NaN; }
+}
 
 function plot() {
-  ctx.fillStyle = '#000';
-  ctx.fillRect(0,0,canvas.width,canvas.height);
-  ctx.strokeStyle = '#222';
-  ctx.lineWidth = 1;
-  for(let x=0;x<canvas.width;x+=scale) { ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,canvas.height); ctx.stroke(); }
-  for(let y=0;y<canvas.height;y+=scale) { ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(canvas.width,y); ctx.stroke(); }
-  ctx.strokeStyle = '#555';
-  ctx.beginPath(); ctx.moveTo(0,offsetY); ctx.lineTo(canvas.width,offsetY); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(offsetX,0); ctx.lineTo(offsetX,canvas.height); ctx.stroke();
-
-  const expr = input.value;
-  ctx.strokeStyle = '#a29bfe';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
+  ctx.fillStyle='#000'; ctx.fillRect(0,0,canvas.width,canvas.height);
+  drawGrid();
+  const expr = input.value; errorEl.textContent='';
+  ctx.strokeStyle = plotColor; ctx.lineWidth = 2.5; ctx.beginPath();
   let started = false;
-  for(let px=0;px<canvas.width;px++) {
-    let x = (px-offsetX)/scale;
+  for(let px=0; px<=canvas.width; px++) {
+    let x = (px - offsetX)/scale;
     try {
-      let y = eval(expr.replace(/\^/g,'**').replace(/sin/g,'Math.sin').replace(/cos/g,'Math.cos').replace(/tan/g,'Math.tan').replace(/log/g,'Math.log').replace(/sqrt/g,'Math.sqrt').replace(/abs/g,'Math.abs').replace(/x/g,'x'));
-      if(isFinite(y)&&!isNaN(y)) {
+      let y = safeEval(expr, x);
+      if(isFinite(y) && !isNaN(y)) {
         let py = offsetY - y*scale;
         if(!started) { ctx.moveTo(px,py); started=true; }
-        else ctx.lineTo(px,py);
+        else if(Math.abs(py - (offsetY - safeEval(expr, (px-1 - offsetX)/scale)*scale)) < canvas.height) ctx.lineTo(px,py);
+        else { ctx.moveTo(px,py); }
       } else started = false;
     } catch(e) { started = false; }
   }
   ctx.stroke();
 }
 
-canvas.addEventListener('wheel', e => {
-  scale += e.deltaY > 0 ? 5 : -5;
-  scale = Math.max(10, Math.min(200, scale));
-  plot();
-});
+function drawGrid() {
+  ctx.strokeStyle = '#1a1a1a'; ctx.lineWidth = 1;
+  for(let x=0; x<canvas.width; x+=scale) { ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,canvas.height); ctx.stroke(); }
+  for(let y=0; y<canvas.height; y+=scale) { ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(canvas.width,y); ctx.stroke(); }
+  ctx.strokeStyle = '#333'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(0,offsetY); ctx.lineTo(canvas.width,offsetY); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(offsetX,0); ctx.lineTo(offsetX,canvas.height); ctx.stroke();
+  ctx.fillStyle='#555'; ctx.font='10px Arial';
+  for(let px=scale; px<canvas.width; px+=scale) { if(Math.abs(px-offsetX)>scale/2) ctx.fillText(((px-offsetX)/scale).toFixed(1),px+3,offsetY-5); }
+  for(let py=scale; py<canvas.height; py+=scale) { if(Math.abs(py-offsetY)>scale/2) ctx.fillText((-((py-offsetY)/scale)).toFixed(1),offsetX+3,py-2); }
+}
 
-input.addEventListener('input', plot);
+function zoomBy(factor) { scale *= factor; scale = Math.max(5, Math.min(400, scale)); plot(); }
+
+canvas.addEventListener('wheel', e => { e.preventDefault(); zoomBy(e.deltaY > 0 ? 1.1 : 0.9); });
+canvas.addEventListener('mousedown', e => { panning=true; lastPan={x:e.clientX,y:e.clientY}; });
+canvas.addEventListener('mousemove', e => {
+  if(panning) { offsetX += e.clientX - lastPan.x; offsetY += e.clientY - lastPan.y; lastPan={x:e.clientX,y:e.clientY}; plot(); }
+  let rect = canvas.getBoundingClientRect(); let px=e.clientX-rect.left, py=e.clientY-rect.top;
+  let x=((px-offsetX)/scale).toFixed(2), y=(-(py-offsetY)/scale).toFixed(2);
+  coordsEl.textContent = `x: ${x}  |  y: ${y}  |  f(x) = ${safeEval(input.value,(px-offsetX)/scale).toFixed(3)}`;
+});
+canvas.addEventListener('mouseup', () => panning=false);
+canvas.addEventListener('mouseleave', () => { panning=false; coordsEl.textContent=''; });
+canvas.addEventListener('dblclick', () => { offsetX=canvas.width/2; offsetY=canvas.height/2; scale=45; plot(); });
+
+input.addEventListener('input', () => { currentExpr = input.value; plot(); });
+input.addEventListener('keydown', e => { if(e.key==='Enter') plot(); });
 plot();
 </script>
 </body>
